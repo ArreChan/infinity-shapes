@@ -3908,7 +3908,8 @@ const BASIC = {
 /* the Infinity Model logo: an infinity-shaped pipe that ends in a print nozzle */
 const LOGO = { name: 'Infinity logo', body: ['M65.52 49.84L79.56 49.84L79.56 60.37L77.06 63.1L74.57 67.39L72.54 70.9L70.51 67.39L68.02 63.1L65.52 60.37Z'],
   thick: [['M49.92 64.66C42.12 53.74 35.1 49.06 24.96 49.06C14.82 49.06 7.8 56.08 7.8 64.66S14.82 80.26 24.96 80.26C35.1 80.26 42.12 75.58 49.92 64.66C57.72 53.74 64.74 49.06 74.88 49.06C85.02 49.06 92.04 56.08 92.04 64.66S85.02 80.26 74.88 80.26C64.74 80.26 57.72 75.58 49.92 64.66Z', 14.8], ['M92.04 64.66C92.82 42.82 87.36 34.24 79.56 34.24C74.1 34.24 72.54 39.7 72.54 46.72V51.4', 14.8]], lines: ['M49.92 64.66C42.12 53.74 35.1 49.06 24.96 49.06C14.82 49.06 7.8 56.08 7.8 64.66S14.82 80.26 24.96 80.26C35.1 80.26 42.12 75.58 49.92 64.66C57.72 53.74 64.74 49.06 74.88 49.06C85.02 49.06 92.04 56.08 92.04 64.66S85.02 80.26 74.88 80.26C64.74 80.26 57.72 75.58 49.92 64.66Z', 'M92.04 64.66C92.82 42.82 87.36 34.24 79.56 34.24C74.1 34.24 72.54 39.7 72.54 46.72V51.4', 'M68.64 55.69L76.44 55.69'] };
-const SHAPES = { logo: LOGO, ...window.KSA_ICONS, ...BASIC };
+const SHAPES = { ...window.KSA_ICONS, ...BASIC };
+Object.defineProperty(SHAPES, 'logo', { value: LOGO });      // used for our own examples, not offered in the shape lists
 /** the logo in its own colours, as drawn in the page header, `w` wide with its corner at x, y */
 function paintLogo(ctx, x, y, w) {
   const svg = document.getElementById('logo');
@@ -4385,7 +4386,7 @@ const cutter = {
 /* ---------- stamp with a handle ---------- */
 const stamp = {
   id: 'stamp', name: 'Stamp', blurb: 'A stamp with a handle for clay, soap, wax, dough or ink pads.',
-  sources: ['shape', 'text', 'picture', 'draw'],
+  sources: ['text', 'picture', 'shape', 'draw'],
   params: [
     { key: 'size', type: 'range', label: 'Stamp size', min: 25, max: 100, step: 1, def: 50, unit: 'mm' },
     { key: 'face', type: 'seg', label: 'Stamp face', def: 'circle', options: [['circle', 'Round'], ['square', 'Square'], ['outline', 'Follow design']] },
@@ -9800,7 +9801,7 @@ function initialSource(kind, tool) {
   if (kind === 'keys') return { kind };
   if (kind === 'image') return tool.sample();
   if (kind === 'photo') return { kind, img: samplePhoto(), sample: true };
-  if (kind === 'shape') return { kind, id: 'logo' };
+  if (kind === 'shape') return { kind, id: tool.id === 'mold' ? 'dallah' : tool.id === 'stamp' ? 'palm' : 'camel' };
   if (kind === 'picture') return { kind, img: null };
   if (kind === 'draw') return { kind, strokes: [], pen: false };
   if (kind === 'text') return { kind, text: tool.id === 'stamp' ? 'صنع بحب' : 'محمد', font: 'Sign Lalezar' };

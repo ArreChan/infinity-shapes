@@ -6645,7 +6645,7 @@ function qrWanted(s) {
 
 /* ---------- keyring hole: drag it anywhere ---------- */
 /** Where a hole dropped at (x, y) mm goes: drilled inside if there is wall around it, else a ring on the nearest edge. */
-function holeSnapper(body, g, r, rim) {
+function holeSnapper(body, g, r, rim, tile) {
   const { gw, gh, res } = g, outside = new Uint8Array(g.n), stack = [];
   const seed = i => { if (!outside[i] && body[i] <= 0) { outside[i] = 1; stack.push(i); } };
   for (let i = 0; i < gw; i++) { seed(i); seed((gh - 1) * gw + i); }
@@ -6654,11 +6654,13 @@ function holeSnapper(body, g, r, rim) {
   const edge = [];
   for (let i = gw; i < g.n - gw; i++) if (body[i] > 0 && (outside[i - 1] || outside[i + 1] || outside[i - gw] || outside[i + gw])) edge.push(i);
   const need = r + 1.8 + rim * 0.5, reach = Math.max(3, Math.round(1.8 * res));
+  /* a hole may never cut into a QR code: its edge would break the flat face and the code could not be read */
+  const clear = (i, by) => !tile || tile[i] <= -by;
   return (x, y) => {
     const px = Math.round(x * res + g.cx), py = Math.round(g.cy - y * res);
-    if (px >= 0 && py >= 0 && px < gw && py < gh && body[py * gw + px] >= need) return { x, y, inside: true };
+    if (px >= 0 && py >= 0 && px < gw && py < gh && body[py * gw + px] >= need && clear(py * gw + px, r + 0.6)) return { x, y, inside: true };
     let best = -1, bd = Infinity;
-    for (const i of edge) { const d = (i % gw - px) ** 2 + (Math.floor(i / gw) - py) ** 2; if (d < bd) { bd = d; best = i; } }
+    for (const room of [r * 0.5 + 0.6, 0.6, -Infinity]) if (best < 0) for (const i of edge) { if (!clear(i, room)) continue; const d = (i % gw - px) ** 2 + (Math.floor(i / gw) - py) ** 2; if (d < bd) { bd = d; best = i; } }
     if (best < 0) return { x, y, inside: true };
     const bx = best % gw, by = Math.floor(best / gw);
     let nx = 0, ny = 0;
@@ -6789,10 +6791,10 @@ function outline(s, warnings, qr) {
 }
 
 /** Keyring hole: analytic circles combined with the outline distance field. */
-function addHole(s, field, info, warnings) {
+function addHole(s, field, info, warnings, tile) {
   const { g } = info, { gw, gh, res, X, Y } = g;
   const r = s.hole / 2, wall = 1.8;
-  const snap = holeSnapper(field.slice(), g, r, s.rim ? s.rimW : 0);
+  const snap = holeSnapper(field.slice(), g, r, s.rim ? s.rimW : 0, tile);
   info.snap = snap;
   if (s.holePos === 'none') return;
   let cx, cy, ring;
@@ -6804,16 +6806,17 @@ function addHole(s, field, info, warnings) {
     ring = s.holeStyle === 'loop';
     const need = ring ? 0 : r + wall + (s.rim ? s.rimW * 0.5 : 0);
     let found = null;
+    const clear = k => !tile || tile[k] <= -(ring ? 0.6 : r + 0.6);
     if (info.icon || info.pic || s.shape === 'name') {
       let best = Infinity;
       for (let j = 0; j < gh; j += 2) for (let i = 0; i < gw; i += 2) {
-        if (field[j * gw + i] < (need || 0.2)) continue;
+        if (field[j * gw + i] < (need || 0.2) || !clear(j * gw + i)) continue;
         const score = s.holePos === 'top' ? j + 0.6 * Math.abs(i - g.cx) : (s.holePos === 'left' ? i : gw - i) + 0.6 * Math.abs(j - g.cy);
         if (score < best) { best = score; found = [X(i), Y(j)]; }
       }
     } else {
       let px = s.holePos === 'left' ? 0 : s.holePos === 'right' ? gw - 1 : Math.round(g.cx), py = s.holePos === 'top' ? 0 : Math.round(g.cy);
-      for (; px >= 0 && px < gw && py >= 0 && py < gh; px += dir[0], py += dir[1]) if (field[py * gw + px] >= need) { found = [X(px), Y(py)]; break; }
+      for (; px >= 0 && px < gw && py >= 0 && py < gh; px += dir[0], py += dir[1]) if (field[py * gw + px] >= need && clear(py * gw + px)) { found = [X(px), Y(py)]; break; }
     }
     if (!found) { warnings.push('No room for the hole inside this shape. Drag the hole to the edge or make it smaller.'); return; }
     [cx, cy] = found;
@@ -7029,17 +7032,19 @@ function assemble(s, tol, r) {
   /* positions of the hole, the QR tile and painted pieces are fractions of the design itself */
   info.design = a;
   const box = info.core = bounds(a, gw, gh) || { x: 0, y: 0, w: gw, h: gh };
-  let block = null, tileF = null, body = a;
+  let block = null, tileF = null, tile = null, body = a;
   if (qr && !qr.error && qr.mode !== 'tag') {
     block = placeQr(s, qr, a, info);
     const plateA = loopAlpha(tileLoop(block, s.rim ? s.rimW + 0.6 : 0.8), g);
     body = new Float32Array(n);
     for (let i = 0; i < n; i++) body[i] = Math.max(a[i], plateA[i]);
     block.outline = tileLoop(block);
-    if (block.mode === 'front') tileF = sdfNear(loopAlpha(block.outline, g), g);
+    const shape = loopAlpha(block.outline, g);
+    tile = sdf(shape, g);
+    if (block.mode === 'front') tileF = sdfNear(shape, g);
   }
   let field = sdf(body, g);
-  addHole(s, field, info, warnings);
+  addHole(s, field, info, warnings, tile);
   let dist = sdf(toAlpha(field, g), g);
   const toPx = (u, v) => [box.x + u * box.w, box.y + v * box.h];
   /* 1. collect elements, lowest priority first */
